@@ -524,6 +524,20 @@ function PanelPerfil({ form, setForm, perfilesList, onLoad, onNew, onDelete, onS
         </div>
       </div>
 
+      {/* Respuestas comerciales del cliente: solo uso interno, no van en la reseña */}
+      {(() => {
+        const r = tokenData?.respuesta?.cheques_terceros || tokenData?.respuesta?.inversiones ? tokenData.respuesta : form
+        if (!r.cheques_terceros && !r.inversiones) return null
+        const det = (v, lista, monto) => [v, (lista || []).join(', '), monto ? `aprox. ${monto} por mes` : ''].filter(Boolean).join(' · ')
+        return (
+          <div style={{ marginTop:14, padding:'12px 14px', background:'#FFFBEB', border:'1px solid #FDE68A', borderRadius:10, fontSize:13, color:'#78350F', lineHeight:1.7 }}>
+            <strong>Oportunidades comerciales (uso interno)</strong>
+            {r.cheques_terceros && <div>Cheques de terceros: {det(r.cheques_terceros, r.cheques_terceros === 'Sí' ? r.cheques_uso : [], r.cheques_terceros === 'Sí' ? r.cheques_monto : '')}</div>}
+            {r.inversiones && <div>Inversiones: {det(r.inversiones, r.inversiones === 'Sí' ? r.inversiones_tipo : [])}</div>}
+          </div>
+        )
+      })()}
+
       {/* Acciones principales */}
       <div style={{ marginTop:20, display:'flex', gap:10, flexWrap:'wrap' }}>
         <button className="btn btn-primary" onClick={onSave} disabled={saving || pdfLoading}>

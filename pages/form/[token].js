@@ -11,12 +11,61 @@ const INP = { width:'100%', boxSizing:'border-box', padding:'11px 12px', fontSiz
 const PREGUNTAS = [
   { id:'historia', label:'¿Cómo empezó la empresa y a qué se dedica hoy?', ayuda:'Año de inicio, quiénes la fundaron, cómo creció y qué hace actualmente.' },
   { id:'productos', label:'¿Qué vende y cómo lo comercializa?', ayuda:'Productos o servicios, en qué zonas y por qué canales.' },
-  { id:'clientes_tabla', label:'¿Quiénes son sus principales clientes?', ayuda:'Con un porcentaje aproximado alcanza. El CUIT es opcional.', colPct:'% de ventas' },
-  { id:'proveedores_tabla', label:'¿Quiénes son sus principales proveedores?', ayuda:'Con un porcentaje aproximado alcanza. El CUIT es opcional.', colPct:'% de compras' },
+  { id:'clientes_tabla', label:'¿Quiénes son sus principales clientes?', ayuda:'Nombre, CUIT y porcentaje aproximado.', colPct:'% de ventas' },
+  { id:'proveedores_tabla', label:'¿Quiénes son sus principales proveedores?', ayuda:'Nombre, CUIT y porcentaje aproximado.', colPct:'% de compras' },
   { id:'infraestructura', label:'¿Con qué cuenta para operar?', ayuda:'Instalaciones, equipos, vehículos, personal y certificaciones.' },
   { id:'ventajas_competitivas', label:'¿Qué la diferencia de su competencia?', ayuda:'Por qué sus clientes la eligen.' },
   { id:'oportunidades_crecimiento', label:'¿Qué planes y desafíos tiene para los próximos años?', ayuda:'Inversiones, nuevos mercados y lo que hoy les preocupa.' },
 ]
+
+// Preguntas comerciales: no forman parte de la reseña que se envía a las SGR.
+const COMERCIALES = [
+  { id:'cheques_terceros', label:'¿Reciben cheques de terceros?', detalleId:'cheques_uso', detalle:'¿Qué hacen con ellos? Podés marcar varias.', opciones:['Los depositamos al vencimiento','Los entregamos a proveedores','Los descontamos o vendemos'], montoId:'cheques_monto', monto:'Monto aproximado por mes (opcional)' },
+  { id:'inversiones', label:'¿La empresa tiene inversiones o fondos disponibles para invertir?', detalleId:'inversiones_tipo', detalle:'¿Dónde los tienen? Podés marcar varias.', opciones:['Cuenta bancaria, sin invertir','Plazo fijo','Fondos comunes de inversión','Dólares','Bonos, acciones u obligaciones','Otro'] },
+]
+const IDS_RESPUESTA = [...PREGUNTAS.map(q => q.id), ...COMERCIALES.flatMap(q => [q.id, q.detalleId, q.montoId].filter(Boolean))]
+
+// Devuelve el primer cliente o proveedor cargado sin un CUIT de 11 dígitos.
+function faltaCuit(form) {
+  for (const [id, tipo] of [['clientes_tabla','cliente'], ['proveedores_tabla','proveedor']]) {
+    const i = (form[id] || []).findIndex(it => it.nombre?.trim() && (it.cuit || '').replace(/\D/g, '').length !== 11)
+    if (i >= 0) return `Falta completar el CUIT (11 números) del ${tipo} ${i+1}: ${form[id][i].nombre.trim()}.`
+  }
+  return ''
+}
+
+function Opcion({ type, name, checked, onChange, children }) {
+  return (
+    <label style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 12px', border:'1px solid #c9d2ee', borderRadius:8, fontSize:14, color:'#1a2840', cursor:'pointer', background: checked ? '#eef2ff' : '#fff' }}>
+      <input type={type} name={name} checked={checked} onChange={onChange} style={{ width:18, height:18, margin:0 }} />
+      {children}
+    </label>
+  )
+}
+
+function Comercial({ q, numero, form, setForm }) {
+  const marcadas = form[q.detalleId] || []
+  const set = (id, v) => setForm(f => ({ ...f, [id]: v }))
+  return (
+    <div className="card section-gap card--indigo">
+      <div className="card-body">
+        <div style={{ fontSize:15, fontWeight:700, color:'#0e2c50', marginBottom:10 }}>{numero}. {q.label}</div>
+        <div style={{ display:'flex', gap:8 }}>
+          {['Sí','No'].map(v => <Opcion key={v} type="radio" name={q.id} checked={form[q.id] === v} onChange={() => set(q.id, v)}>{v}</Opcion>)}
+        </div>
+        {form[q.id] === 'Sí' && (
+          <div style={{ marginTop:14, display:'flex', flexDirection:'column', gap:8 }}>
+            <div style={{ fontSize:13, color:'#64748b' }}>{q.detalle}</div>
+            {q.opciones.map(o => (
+              <Opcion key={o} type="checkbox" checked={marcadas.includes(o)} onChange={() => set(q.detalleId, marcadas.includes(o) ? marcadas.filter(x => x !== o) : [...marcadas, o])}>{o}</Opcion>
+            ))}
+            {q.montoId && <input aria-label={q.monto} placeholder={q.monto} inputMode="numeric" value={form[q.montoId] || ''} onChange={e => set(q.montoId, e.target.value)} style={INP} />}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
 
 function fmtCuit(v) {
   const d = (v || '').replace(/\D/g, '')
@@ -33,7 +82,7 @@ function Filas({ id, colPct, form, setForm }) {
         <div key={i} style={{ display:'flex', flexWrap:'wrap', gap:8, marginBottom:12, paddingBottom:12, borderBottom:'1px solid #e8edf8' }}>
           <input aria-label={`Nombre ${i+1}`} placeholder={`${i+1}. Nombre o razón social`} value={it.nombre} onChange={e=>upd(i,'nombre',e.target.value)} style={{ ...INP, flex:'1 1 100%' }} />
           <input aria-label={`${colPct} ${i+1}`} placeholder={colPct} inputMode="decimal" value={it.porcentaje} onChange={e=>upd(i,'porcentaje',e.target.value)} style={{ ...INP, flex:'1 1 100px', width:'auto', minWidth:0 }} />
-          <input aria-label={`CUIT ${i+1}`} placeholder="CUIT (opcional)" inputMode="numeric" value={it.cuit} onChange={e=>upd(i,'cuit',e.target.value)} onBlur={e=>upd(i,'cuit',fmtCuit(e.target.value))} style={{ ...INP, flex:'2 1 160px', width:'auto', minWidth:0 }} />
+          <input aria-label={`CUIT ${i+1}`} placeholder="CUIT" inputMode="numeric" value={it.cuit} onChange={e=>upd(i,'cuit',e.target.value)} onBlur={e=>upd(i,'cuit',fmtCuit(e.target.value))} style={{ ...INP, flex:'2 1 160px', width:'auto', minWidth:0 }} />
         </div>
       ))}
       <button type="button" className="btn btn-ghost" onClick={add} style={{ fontSize:13 }}>+ Agregar otro</button>
@@ -81,12 +130,14 @@ export default function FormularioCliente() {
   // Guarda solo las respuestas del cliente, para que pueda seguir más tarde.
   useEffect(() => {
     if (!token || !form || status !== 'ready') return
-    const respuestas = Object.fromEntries(PREGUNTAS.map(q => [q.id, form[q.id]]))
+    const respuestas = Object.fromEntries(IDS_RESPUESTA.map(id => [id, form[id]]))
     try { window.localStorage.setItem(`fixus_form_${token}`, JSON.stringify(respuestas)) } catch {}
   }, [token, form, status])
 
   const handleSubmit = async () => {
     if (!form?.razon?.trim()) { setErrMsg('Por favor completá al menos la Razón Social antes de enviar.'); return }
+    const error = faltaCuit(form)
+    if (error) { setErrMsg(error); return }
     setErrMsg('')
     setStatus('submitting')
     try {
@@ -144,7 +195,7 @@ export default function FormularioCliente() {
         {(status === 'ready' || status === 'submitting') && form && (
           <>
             <div style={{ background:'#fff', border:'1px solid rgba(74,105,204,.18)', borderRadius:12, padding:'16px 20px', marginBottom:24, fontSize:14, color:'#334155', lineHeight:1.6 }}>
-              <strong style={{ color:'#0e2c50' }}>Son 7 preguntas, unos 10 minutos.</strong> Respondé con tus palabras, nosotros nos ocupamos de la redacción. Podés usar el micrófono del teclado. Lo que escribas se guarda en este dispositivo y, si te falta algún dato, podés enviarlo igual.
+              <strong style={{ color:'#0e2c50' }}>Son 9 preguntas cortas, unos 10 minutos.</strong> Respondé con tus palabras, nosotros nos ocupamos de la redacción. Podés usar el micrófono del teclado. Lo que escribas se guarda en este dispositivo. Por cada cliente o proveedor que cargues, necesitamos su CUIT.
             </div>
             {PREGUNTAS.map((q, i) => (
               <div key={q.id} className="card section-gap card--indigo">
@@ -157,6 +208,8 @@ export default function FormularioCliente() {
                 </div>
               </div>
             ))}
+            <div style={{ margin:'28px 0 12px', fontSize:14, color:'#334155' }}><strong style={{ color:'#0e2c50' }}>Para terminar:</strong> con esto vemos si podemos ofrecerte otras herramientas.</div>
+            {COMERCIALES.map((q, i) => <Comercial key={q.id} q={q} numero={PREGUNTAS.length + i + 1} form={form} setForm={setForm} />)}
             {errMsg && (
               <div style={{ marginTop:20, padding:'12px 16px', background:'#FEF2F2', border:'1px solid #FECACA', borderRadius:10, fontSize:13, color:'#DC2626' }}>
                 {errMsg}
