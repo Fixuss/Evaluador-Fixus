@@ -54,20 +54,25 @@ function faltaComercial(form) {
   return ''
 }
 
+// Solo se puede pedir en dólares si la empresa factura en dólares.
+const monedaDe = (fin, i) => fin.facturaUsd && fin.monedas?.[i] === 'USD' ? 'USD' : '$'
+
 // Pasa la respuesta a los campos que ya usan el perfil y la reseña.
 function volcarSolicitud(form) {
   const fin = form.fin || {}
   const inst = INSTRUMENTOS.filter(i => fin.instrumentos?.includes(i))
   const dest = Object.keys(DESTINOS).filter(d => fin.destinos?.includes(d))
-  const total = inst.reduce((s, i) => s + Number((fin.montos?.[i] || '').replace(/\D/g, '')), 0)
+  const total = moneda => inst.filter(i => monedaDe(fin, i) === moneda).reduce((s, i) => s + Number((fin.montos?.[i] || '').replace(/\D/g, '')), 0)
+  const pesos = total('$'), usd = total('USD')
   const prestamo = inst.includes('Préstamo bancario')
-  const detalleInst = inst.map(i => `${i} $${fin.montos[i]}${i === 'Préstamo bancario' ? ` a ${fin.plazo} meses` : ''}`).join(' + ')
+  const detalleInst = inst.map(i => `${i} ${monedaDe(fin, i)} ${fin.montos[i]}${i === 'Préstamo bancario' ? ` a ${fin.plazo} meses` : ''}`).join(' + ')
   const detalleDest = dest.map(d => `${d}: ${fin.detalles[d].trim().replace(/\.+$/, '')}`).join('. ')
   return {
     ...form,
-    sol_monto: miles(String(total)),
+    // Sin dólares queda el número solo, como siempre; las monedas no se suman entre sí.
+    sol_monto: !usd ? miles(String(pesos)) : [pesos && `$ ${miles(String(pesos))}`, `USD ${miles(String(usd))}`].filter(Boolean).join(' + '),
     sol_plazo: prestamo ? `${fin.plazo} meses (préstamo bancario)` : '',
-    sol_destino: `${detalleDest}. Instrumentos: ${detalleInst}`,
+    sol_destino: `${detalleDest}. Instrumentos: ${detalleInst}${usd ? '. La empresa declara facturar en dólares' : ''}`,
     destino_fondos: '',
   }
 }
@@ -84,17 +89,28 @@ function Financiamiento({ numero, form, setForm }) {
       <div className="card-body">
         <div style={{ fontSize:15, fontWeight:700, color:'#0e2c50' }}>{numero}. ¿Qué financiamiento necesitan?</div>
         <div style={sub}>¿Con qué instrumento? Podés combinar varios.</div>
+        <div style={{ marginBottom:8 }}>
+          <Opcion type="checkbox" checked={!!fin.facturaUsd} onChange={() => set({ facturaUsd: !fin.facturaUsd })}>Facturamos en dólares (permite pedir en USD)</Opcion>
+        </div>
         <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
           {INSTRUMENTOS.map(i => (
             <div key={i} style={{ display:'flex', flexDirection:'column', gap:8 }}>
               <Opcion type="checkbox" checked={inst.includes(i)} onChange={() => set({ instrumentos: alternar(inst, i) })}>{i}</Opcion>
               {inst.includes(i) && (
                 <div style={{ display:'flex', flexWrap:'wrap', gap:8, paddingLeft:16 }}>
-                  <label style={{ flex:'2 1 150px', fontSize:12, color:'#64748b' }}>Monto en pesos
+                  {fin.facturaUsd && (
+                    <label style={{ flex:'0 0 80px', fontSize:12, color:'#64748b' }}>Moneda
+                      <select aria-label={`Moneda ${i}`} value={monedaDe(fin, i)} onChange={e => set({ monedas: { ...fin.monedas, [i]: e.target.value } })} style={{ ...INP, marginTop:4, padding:'11px 6px' }}>
+                        <option value="$">$</option>
+                        <option value="USD">USD</option>
+                      </select>
+                    </label>
+                  )}
+                  <label style={{ flex:'2 1 130px', minWidth:0, fontSize:12, color:'#64748b' }}>{fin.facturaUsd ? 'Monto' : 'Monto en pesos'}
                     <input aria-label={`Monto ${i}`} inputMode="numeric" value={fin.montos?.[i] || ''} onChange={e => set({ montos: { ...fin.montos, [i]: miles(e.target.value) } })} style={{ ...INP, marginTop:4 }} />
                   </label>
                   {i === 'Préstamo bancario' && (
-                    <label style={{ flex:'1 1 120px', fontSize:12, color:'#64748b' }}>Plazo en meses
+                    <label style={{ flex:'1 1 100px', fontSize:12, color:'#64748b' }}>Plazo en meses
                       <input aria-label="Plazo en meses" inputMode="numeric" value={fin.plazo || ''} onChange={e => set({ plazo: e.target.value.replace(/\D/g, '') })} style={{ ...INP, marginTop:4 }} />
                     </label>
                   )}

@@ -9,7 +9,11 @@ function fmtCuit(val) {
   return val
 }
 
+// Un monto con moneda escrita (ej. "USD 50.000") se deja tal cual.
+const sinPuntos = v => /usd/i.test(v || '') ? v : (v || '').replace(/\./g, '')
+
 function fmtMoneda(val) {
+  if (/usd/i.test(val || '')) return val
   const n = parseInt((val || '').replace(/\D/g, ''), 10)
   if (isNaN(n)) return val
   return n.toLocaleString('es-AR')
@@ -190,11 +194,11 @@ function CampoPerfil({ def, form, setForm }) {
           id={id} type="text" inputMode="numeric"
           value={val} placeholder={placeholder}
           onChange={e => {
-            const raw = e.target.value.replace(/\./g, '')
+            const raw = sinPuntos(e.target.value)
             setForm(f => ({ ...f, [id]: raw }))
           }}
           onBlur={e => setForm(f => ({ ...f, [id]: fmtMoneda(e.target.value) }))}
-          onFocus={e => setForm(f => ({ ...f, [id]: (f[id] || '').replace(/\./g, '') }))}
+          onFocus={e => setForm(f => ({ ...f, [id]: sinPuntos(f[id]) }))}
         />
       ) : (
         <input
