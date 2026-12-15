@@ -23,7 +23,104 @@ const COMERCIALES = [
   { id:'cheques_terceros', label:'¿Reciben cheques de terceros?', detalleId:'cheques_uso', detalle:'¿Qué hacen con ellos? Podés marcar varias.', opciones:['Los depositamos al vencimiento','Los entregamos a proveedores','Los descontamos o vendemos'], montoId:'cheques_monto', monto:'Monto aproximado por mes (opcional)' },
   { id:'inversiones', label:'¿La empresa tiene inversiones o fondos disponibles para invertir?', detalleId:'inversiones_tipo', detalle:'¿Dónde los tienen? Podés marcar varias.', opciones:['Cuenta bancaria, sin invertir','Plazo fijo','Fondos comunes de inversión','Dólares','Bonos, acciones u obligaciones','Otro'] },
 ]
-const IDS_RESPUESTA = [...PREGUNTAS.map(q => q.id), ...COMERCIALES.flatMap(q => [q.id, q.detalleId, q.montoId].filter(Boolean))]
+const INSTRUMENTOS = ['Cheque propio', 'Cheques de terceros', 'Préstamo bancario']
+const DESTINOS = {
+  'Capital de trabajo': 'Contanos para qué: compra de mercadería o insumos, stock, plazo a clientes, inicio de una obra o contrato, etc.',
+  'Proyecto de inversión': 'Contanos qué van a comprar o construir, cuánto cuesta en total y qué esperan lograr.',
+}
+const IDS_RESPUESTA = ['fin', ...PREGUNTAS.map(q => q.id), ...COMERCIALES.flatMap(q => [q.id, q.detalleId, q.montoId].filter(Boolean))]
+
+const miles = v => { const d = (v || '').replace(/\D/g, ''); return d ? Number(d).toLocaleString('es-AR') : '' }
+
+function faltaFinanciamiento(form) {
+  const fin = form.fin || {}
+  const inst = fin.instrumentos || []
+  const dest = fin.destinos || []
+  if (!inst.length) return 'En el financiamiento, marcá al menos una opción.'
+  const sinMonto = inst.find(i => !fin.montos?.[i])
+  if (sinMonto) return `En el financiamiento, falta el monto de: ${sinMonto}.`
+  if (inst.includes('Préstamo bancario') && !fin.plazo) return 'En el financiamiento, falta el plazo del préstamo.'
+  if (!dest.length) return 'En el financiamiento, marcá el destino de los fondos.'
+  const sinDetalle = dest.find(d => !fin.detalles?.[d]?.trim())
+  if (sinDetalle) return `En el financiamiento, contanos un poco más sobre: ${sinDetalle}.`
+  return ''
+}
+
+function faltaComercial(form) {
+  for (const q of COMERCIALES) {
+    if (!form[q.id]) return `Falta responder: ${q.label}`
+    if (form[q.id] === 'Sí' && !(form[q.detalleId] || []).length) return `Marcá al menos una opción en: ${q.label}`
+  }
+  return ''
+}
+
+// Pasa la respuesta a los campos que ya usan el perfil y la reseña.
+function volcarSolicitud(form) {
+  const fin = form.fin || {}
+  const inst = INSTRUMENTOS.filter(i => fin.instrumentos?.includes(i))
+  const dest = Object.keys(DESTINOS).filter(d => fin.destinos?.includes(d))
+  const total = inst.reduce((s, i) => s + Number((fin.montos?.[i] || '').replace(/\D/g, '')), 0)
+  const prestamo = inst.includes('Préstamo bancario')
+  const detalleInst = inst.map(i => `${i} $${fin.montos[i]}${i === 'Préstamo bancario' ? ` a ${fin.plazo} meses` : ''}`).join(' + ')
+  const detalleDest = dest.map(d => `${d}: ${fin.detalles[d].trim().replace(/\.+$/, '')}`).join('. ')
+  return {
+    ...form,
+    sol_monto: miles(String(total)),
+    sol_plazo: prestamo ? `${fin.plazo} meses (préstamo bancario)` : '',
+    sol_destino: `${detalleDest}. Instrumentos: ${detalleInst}`,
+    destino_fondos: '',
+  }
+}
+
+function Financiamiento({ numero, form, setForm }) {
+  const fin = form.fin || {}
+  const inst = fin.instrumentos || []
+  const dest = fin.destinos || []
+  const set = cambios => setForm(f => ({ ...f, fin: { ...(f.fin || {}), ...cambios } }))
+  const alternar = (lista, v) => lista.includes(v) ? lista.filter(x => x !== v) : [...lista, v]
+  const sub = { fontSize:13, color:'#64748b', margin:'14px 0 8px' }
+  return (
+    <div className="card section-gap card--indigo">
+      <div className="card-body">
+        <div style={{ fontSize:15, fontWeight:700, color:'#0e2c50' }}>{numero}. ¿Qué financiamiento necesitan?</div>
+        <div style={sub}>¿Con qué instrumento? Podés combinar varios.</div>
+        <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+          {INSTRUMENTOS.map(i => (
+            <div key={i} style={{ display:'flex', flexDirection:'column', gap:8 }}>
+              <Opcion type="checkbox" checked={inst.includes(i)} onChange={() => set({ instrumentos: alternar(inst, i) })}>{i}</Opcion>
+              {inst.includes(i) && (
+                <div style={{ display:'flex', flexWrap:'wrap', gap:8, paddingLeft:16 }}>
+                  <label style={{ flex:'2 1 150px', fontSize:12, color:'#64748b' }}>Monto en pesos
+                    <input aria-label={`Monto ${i}`} inputMode="numeric" value={fin.montos?.[i] || ''} onChange={e => set({ montos: { ...fin.montos, [i]: miles(e.target.value) } })} style={{ ...INP, marginTop:4 }} />
+                  </label>
+                  {i === 'Préstamo bancario' && (
+                    <label style={{ flex:'1 1 120px', fontSize:12, color:'#64748b' }}>Plazo en meses
+                      <input aria-label="Plazo en meses" inputMode="numeric" value={fin.plazo || ''} onChange={e => set({ plazo: e.target.value.replace(/\D/g, '') })} style={{ ...INP, marginTop:4 }} />
+                    </label>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <div style={sub}>¿Para qué es? Podés marcar ambos.</div>
+        <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+          {Object.entries(DESTINOS).map(([d, ayuda]) => (
+            <div key={d} style={{ display:'flex', flexDirection:'column', gap:8 }}>
+              <Opcion type="checkbox" checked={dest.includes(d)} onChange={() => set({ destinos: alternar(dest, d) })}>{d}</Opcion>
+              {dest.includes(d) && (
+                <>
+                  <div style={{ fontSize:13, color:'#64748b' }}>{ayuda}</div>
+                  <textarea aria-label={`Detalle ${d}`} rows={3} value={fin.detalles?.[d] || ''} onChange={e => set({ detalles: { ...fin.detalles, [d]: e.target.value } })} style={{ ...INP, resize:'vertical', lineHeight:1.5 }} />
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
 
 // Devuelve el primer cliente o proveedor cargado sin un CUIT de 11 dígitos.
 function faltaCuit(form) {
@@ -134,9 +231,12 @@ export default function FormularioCliente() {
     try { window.localStorage.setItem(`fixus_form_${token}`, JSON.stringify(respuestas)) } catch {}
   }, [token, form, status])
 
+  // El aviso de dato faltante se borra apenas el cliente sigue completando.
+  useEffect(() => { setErrMsg('') }, [form])
+
   const handleSubmit = async () => {
     if (!form?.razon?.trim()) { setErrMsg('Por favor completá al menos la Razón Social antes de enviar.'); return }
-    const error = faltaCuit(form)
+    const error = faltaCuit(form) || faltaFinanciamiento(form) || faltaComercial(form)
     if (error) { setErrMsg(error); return }
     setErrMsg('')
     setStatus('submitting')
@@ -144,7 +244,7 @@ export default function FormularioCliente() {
       const res = await fetch('/api/formulario', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'submit', payload: { token, respuesta: form } }),
+        body: JSON.stringify({ action: 'submit', payload: { token, respuesta: volcarSolicitud(form) } }),
       })
       const d = await res.json()
       if (d.ok) {
@@ -195,7 +295,7 @@ export default function FormularioCliente() {
         {(status === 'ready' || status === 'submitting') && form && (
           <>
             <div style={{ background:'#fff', border:'1px solid rgba(74,105,204,.18)', borderRadius:12, padding:'16px 20px', marginBottom:24, fontSize:14, color:'#334155', lineHeight:1.6 }}>
-              <strong style={{ color:'#0e2c50' }}>Son 9 preguntas cortas, unos 10 minutos.</strong> Respondé con tus palabras, nosotros nos ocupamos de la redacción. Podés usar el micrófono del teclado. Lo que escribas se guarda en este dispositivo. Por cada cliente o proveedor que cargues, necesitamos su CUIT.
+              <strong style={{ color:'#0e2c50' }}>Son 10 preguntas cortas, unos 10 minutos.</strong> Respondé con tus palabras, nosotros nos ocupamos de la redacción. Podés usar el micrófono del teclado. Lo que escribas se guarda en este dispositivo. Por cada cliente o proveedor que cargues, necesitamos su CUIT.
             </div>
             {PREGUNTAS.map((q, i) => (
               <div key={q.id} className="card section-gap card--indigo">
@@ -208,8 +308,9 @@ export default function FormularioCliente() {
                 </div>
               </div>
             ))}
+            <Financiamiento numero={PREGUNTAS.length + 1} form={form} setForm={setForm} />
             <div style={{ margin:'28px 0 12px', fontSize:14, color:'#334155' }}><strong style={{ color:'#0e2c50' }}>Para terminar:</strong> con esto vemos si podemos ofrecerte otras herramientas.</div>
-            {COMERCIALES.map((q, i) => <Comercial key={q.id} q={q} numero={PREGUNTAS.length + i + 1} form={form} setForm={setForm} />)}
+            {COMERCIALES.map((q, i) => <Comercial key={q.id} q={q} numero={PREGUNTAS.length + i + 2} form={form} setForm={setForm} />)}
             {errMsg && (
               <div style={{ marginTop:20, padding:'12px 16px', background:'#FEF2F2', border:'1px solid #FECACA', borderRadius:10, fontSize:13, color:'#DC2626' }}>
                 {errMsg}
