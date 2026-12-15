@@ -6,6 +6,18 @@ const kv = new Redis({
   token: process.env.KV_REST_API_TOKEN,
 })
 
+// Un link sin responder vence a los 30 días de generado.
+const VIGENCIA_DIAS = 30
+const vencido = e => !e.submitted && Date.now() - new Date(e.creado_en).getTime() > VIGENCIA_DIAS * 864e5
+const conVencimiento = e => ({ ...e, vencido: vencido(e), vence_en: new Date(new Date(e.creado_en).getTime() + VIGENCIA_DIAS * 864e5).toISOString() })
+
+// Sin sesión, un link ya enviado o vencido no devuelve ningún dato cargado.
+function vistaPublica(e) {
+  if (e.submitted) return { submitted: true, razon: e.razon }
+  if (vencido(e)) return { vencido: true }
+  return e
+}
+
 function makeToken() {
   const chars = 'abcdefghjkmnpqrstuvwxyz23456789'
   let t = ''
@@ -29,14 +41,14 @@ export default async function handler(req, res) {
       if (token) {
         const data = await kv.get(`fixus:form:${token}`)
         if (!data) return res.status(404).json({ error: 'Formulario no encontrado' })
-        return res.status(200).json({ data })
+        return res.status(200).json({ data: sesionActual(req) ? conVencimiento(data) : vistaPublica(data) })
       }
       if (key) {
         if (!sesionActual(req)) return res.status(401).json({ error: 'Sin sesión válida' })
         const activeToken = await kv.get(`fixus:form:key:${key}`)
         if (!activeToken) return res.status(200).json({ data: null })
         const data = await kv.get(`fixus:form:${activeToken}`)
-        return res.status(200).json({ data: data || null })
+        return res.status(200).json({ data: data ? conVencimiento(data) : null })
       }
       return res.status(400).json({ error: 'Falta token o key' })
     }
@@ -67,6 +79,7 @@ export default async function handler(req, res) {
         const existing = await kv.get(`fixus:form:${token}`)
         if (!existing) return res.status(404).json({ error: 'Formulario no encontrado' })
         if (existing.submitted) return res.status(400).json({ error: 'El formulario ya fue enviado' })
+        if (vencido(existing)) return res.status(410).json({ error: 'El link venció. Pedile uno nuevo al analista de Fixus.' })
         await kv.set(`fixus:form:${token}`, {
           ...existing,
           submitted: true,

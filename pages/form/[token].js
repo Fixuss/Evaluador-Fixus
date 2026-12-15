@@ -36,22 +36,22 @@ function faltaFinanciamiento(form) {
   const fin = form.fin || {}
   const inst = fin.instrumentos || []
   const dest = fin.destinos || []
-  if (!inst.length) return 'En el financiamiento, marcá al menos una opción.'
+  if (!inst.length) return ['En el financiamiento, marcá al menos una opción.', '#fin-instrumentos']
   const sinMonto = inst.find(i => !fin.montos?.[i])
-  if (sinMonto) return `En el financiamiento, falta el monto de: ${sinMonto}.`
-  if (inst.includes('Préstamo bancario') && !fin.plazo) return 'En el financiamiento, falta el plazo del préstamo.'
-  if (!dest.length) return 'En el financiamiento, marcá el destino de los fondos.'
+  if (sinMonto) return [`En el financiamiento, falta el monto de: ${sinMonto}.`, `[aria-label="Monto ${sinMonto}"]`]
+  if (inst.includes('Préstamo bancario') && !fin.plazo) return ['En el financiamiento, falta el plazo del préstamo.', '[aria-label="Plazo en meses"]']
+  if (!dest.length) return ['En el financiamiento, marcá el destino de los fondos.', '#fin-destinos']
   const sinDetalle = dest.find(d => !fin.detalles?.[d]?.trim())
-  if (sinDetalle) return `En el financiamiento, contanos un poco más sobre: ${sinDetalle}.`
-  return ''
+  if (sinDetalle) return [`En el financiamiento, contanos un poco más sobre: ${sinDetalle}.`, `[aria-label="Detalle ${sinDetalle}"]`]
+  return null
 }
 
 function faltaComercial(form) {
   for (const q of COMERCIALES) {
-    if (!form[q.id]) return `Falta responder: ${q.label}`
-    if (form[q.id] === 'Sí' && !(form[q.detalleId] || []).length) return `Marcá al menos una opción en: ${q.label}`
+    if (!form[q.id]) return [`Falta responder: ${q.label}`, `#campo-${q.id}`]
+    if (form[q.id] === 'Sí' && !(form[q.detalleId] || []).length) return [`Marcá al menos una opción en: ${q.label}`, `#campo-${q.id}`]
   }
-  return ''
+  return null
 }
 
 // Solo se puede pedir en dólares si la empresa factura en dólares.
@@ -88,7 +88,7 @@ function Financiamiento({ numero, form, setForm }) {
     <div className="card section-gap card--indigo">
       <div className="card-body">
         <div style={{ fontSize:15, fontWeight:700, color:'#0e2c50' }}>{numero}. ¿Qué financiamiento necesitan?</div>
-        <div style={sub}>¿Con qué instrumento? Podés combinar varios.</div>
+        <div id="fin-instrumentos" style={sub}>¿Con qué instrumento? Podés combinar varios.</div>
         <div style={{ marginBottom:8 }}>
           <Opcion type="checkbox" checked={!!fin.facturaUsd} onChange={() => set({ facturaUsd: !fin.facturaUsd })}>Facturamos en dólares (permite pedir en USD)</Opcion>
         </div>
@@ -119,7 +119,7 @@ function Financiamiento({ numero, form, setForm }) {
             </div>
           ))}
         </div>
-        <div style={sub}>¿Para qué es? Podés marcar ambos.</div>
+        <div id="fin-destinos" style={sub}>¿Para qué es? Podés marcar ambos.</div>
         <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
           {Object.entries(DESTINOS).map(([d, ayuda]) => (
             <div key={d} style={{ display:'flex', flexDirection:'column', gap:8 }}>
@@ -138,13 +138,13 @@ function Financiamiento({ numero, form, setForm }) {
   )
 }
 
-// Devuelve el primer cliente o proveedor cargado sin un CUIT de 11 dígitos.
+// Devuelve el primer cliente o proveedor local cargado sin un CUIT de 11 dígitos.
 function faltaCuit(form) {
   for (const [id, tipo] of [['clientes_tabla','cliente'], ['proveedores_tabla','proveedor']]) {
-    const i = (form[id] || []).findIndex(it => it.nombre?.trim() && (it.cuit || '').replace(/\D/g, '').length !== 11)
-    if (i >= 0) return `Falta completar el CUIT (11 números) del ${tipo} ${i+1}: ${form[id][i].nombre.trim()}.`
+    const i = (form[id] || []).findIndex(it => it.nombre?.trim() && !it.exterior && (it.cuit || '').replace(/\D/g, '').length !== 11)
+    if (i >= 0) return [`Falta completar el CUIT (11 números) del ${tipo} ${i+1}: ${form[id][i].nombre.trim()}.`, `#campo-${id} [aria-label="CUIT ${i+1}"]`]
   }
-  return ''
+  return null
 }
 
 function Opcion({ type, name, checked, onChange, children }) {
@@ -160,7 +160,7 @@ function Comercial({ q, numero, form, setForm }) {
   const marcadas = form[q.detalleId] || []
   const set = (id, v) => setForm(f => ({ ...f, [id]: v }))
   return (
-    <div className="card section-gap card--indigo">
+    <div id={`campo-${q.id}`} className="card section-gap card--indigo">
       <div className="card-body">
         <div style={{ fontSize:15, fontWeight:700, color:'#0e2c50', marginBottom:10 }}>{numero}. {q.label}</div>
         <div style={{ display:'flex', gap:8 }}>
@@ -195,7 +195,13 @@ function Filas({ id, colPct, form, setForm }) {
         <div key={i} style={{ display:'flex', flexWrap:'wrap', gap:8, marginBottom:12, paddingBottom:12, borderBottom:'1px solid #e8edf8' }}>
           <input aria-label={`Nombre ${i+1}`} placeholder={`${i+1}. Nombre o razón social`} value={it.nombre} onChange={e=>upd(i,'nombre',e.target.value)} style={{ ...INP, flex:'1 1 100%' }} />
           <input aria-label={`${colPct} ${i+1}`} placeholder={colPct} inputMode="decimal" value={it.porcentaje} onChange={e=>upd(i,'porcentaje',e.target.value)} style={{ ...INP, flex:'1 1 100px', width:'auto', minWidth:0 }} />
-          <input aria-label={`CUIT ${i+1}`} placeholder="CUIT" inputMode="numeric" value={it.cuit} onChange={e=>upd(i,'cuit',e.target.value)} onBlur={e=>upd(i,'cuit',fmtCuit(e.target.value))} style={{ ...INP, flex:'2 1 160px', width:'auto', minWidth:0 }} />
+          <input aria-label={`CUIT ${i+1}`} placeholder={it.exterior ? 'Sin CUIT' : 'CUIT'} disabled={!!it.exterior} inputMode="numeric" value={it.cuit} onChange={e=>upd(i,'cuit',e.target.value)} onBlur={e=>upd(i,'cuit',fmtCuit(e.target.value))} style={{ ...INP, flex:'2 1 160px', width:'auto', minWidth:0, ...(it.exterior ? { background:'#f1f5f9' } : {}) }} />
+          {(it.exterior || (it.nombre?.trim() && !it.cuit)) && (
+            <label style={{ flex:'1 1 100%', display:'flex', alignItems:'center', gap:8, fontSize:13, color:'#64748b', cursor:'pointer' }}>
+              <input type="checkbox" aria-label={`Del exterior ${i+1}`} checked={!!it.exterior} onChange={()=>setForm(p => { const a=[...(p[id]||[])]; a[i]={...a[i],exterior:!it.exterior,cuit:''}; return {...p,[id]:a} })} style={{ width:18, height:18, margin:0 }} />
+              Es del exterior (no tiene CUIT)
+            </label>
+          )}
         </div>
       ))}
       <button type="button" className="btn btn-ghost" onClick={add} style={{ fontSize:13 }}>+ Agregar otro</button>
@@ -222,7 +228,8 @@ export default function FormularioCliente() {
   const [status, setStatus] = useState('loading')
   const [entry, setEntry] = useState(null)
   const [form, setForm] = useState(null)
-  const [errMsg, setErrMsg] = useState('')
+  const [error, setError] = useState(null)
+  const setErrMsg = (msg, campo) => setError(msg ? { msg, campo } : null)
 
   useEffect(() => {
     if (!token) return
@@ -231,6 +238,7 @@ export default function FormularioCliente() {
       .then(d => {
         if (!d.data) { setStatus('notfound'); return }
         if (d.data.submitted) { setStatus('already_submitted'); setEntry(d.data); return }
+        if (d.data.vencido) { setStatus('expired'); return }
         setEntry(d.data)
         let borrador = null
         try { borrador = JSON.parse(window.localStorage.getItem(`fixus_form_${token}`)) } catch {}
@@ -247,13 +255,24 @@ export default function FormularioCliente() {
     try { window.localStorage.setItem(`fixus_form_${token}`, JSON.stringify(respuestas)) } catch {}
   }, [token, form, status])
 
+  // Lleva al cliente hasta el dato que falta y lo marca.
+  useEffect(() => {
+    const el = error?.campo && document.querySelector(error.campo)
+    if (!el) return
+    el.style.outline = '3px solid #DC2626'
+    el.style.outlineOffset = '3px'
+    el.scrollIntoView({ behavior:'smooth', block:'center' })
+    if (el.matches('input, textarea')) el.focus({ preventScroll:true })
+    return () => { el.style.outline = ''; el.style.outlineOffset = '' }
+  }, [error])
+
   // El aviso de dato faltante se borra apenas el cliente sigue completando.
   useEffect(() => { setErrMsg('') }, [form])
 
   const handleSubmit = async () => {
     if (!form?.razon?.trim()) { setErrMsg('Por favor completá al menos la Razón Social antes de enviar.'); return }
-    const error = faltaCuit(form) || faltaFinanciamiento(form) || faltaComercial(form)
-    if (error) { setErrMsg(error); return }
+    const falta = faltaFinanciamiento(form) || faltaCuit(form) || faltaComercial(form)
+    if (falta) { setErrMsg(...falta); return }
     setErrMsg('')
     setStatus('submitting')
     try {
@@ -304,6 +323,7 @@ export default function FormularioCliente() {
           </div>
         )}
         {status === 'notfound' && <EstadoFinal icon="🔍" title="Formulario no encontrado" color='#DC2626' text="El link no es válido o fue eliminado. Pedile un nuevo link al analista de Fixus." />}
+        {status === 'expired' && <EstadoFinal icon="⏳" title="El link venció" color='#D97706' text="Por seguridad, los links duran 30 días. Pedile uno nuevo al analista de Fixus." />}
         {status === 'error' && <EstadoFinal icon="⚠️" title="Error al cargar" color='#D97706' text="Ocurrió un error inesperado. Intentá recargar la página." />}
         {status === 'already_submitted' && <EstadoFinal icon="✅" title="Formulario ya enviado" color='#059669' text={`Este formulario ya fue completado. El equipo de Fixus tiene la información. ¡Gracias${razon ? `, ${razon}` : ''}!`} />}
         {status === 'submitted' && <EstadoFinal icon="🎉" title="¡Formulario enviado!" color='#059669' text="Tu información fue recibida. El equipo de Fixus se pondrá en contacto a la brevedad. ¡Muchas gracias!" />}
@@ -311,12 +331,14 @@ export default function FormularioCliente() {
         {(status === 'ready' || status === 'submitting') && form && (
           <>
             <div style={{ background:'#fff', border:'1px solid rgba(74,105,204,.18)', borderRadius:12, padding:'16px 20px', marginBottom:24, fontSize:14, color:'#334155', lineHeight:1.6 }}>
-              <strong style={{ color:'#0e2c50' }}>Son 10 preguntas cortas, unos 10 minutos.</strong> Respondé con tus palabras, nosotros nos ocupamos de la redacción. Podés usar el micrófono del teclado. Lo que escribas se guarda en este dispositivo. Por cada cliente o proveedor que cargues, necesitamos su CUIT.
+              <strong style={{ color:'#0e2c50' }}>Son 10 preguntas, unos 15 minutos.</strong> Respondé con tus palabras, nosotros nos ocupamos de la redacción. Podés usar el micrófono del teclado. Lo que escribas se guarda en este dispositivo. Por cada cliente o proveedor que cargues, necesitamos su CUIT.
             </div>
+            <Financiamiento numero={1} form={form} setForm={setForm} />
+            <div style={{ margin:'28px 0 12px', fontSize:14, color:'#0e2c50', fontWeight:700 }}>Ahora, sobre la empresa</div>
             {PREGUNTAS.map((q, i) => (
-              <div key={q.id} className="card section-gap card--indigo">
+              <div key={q.id} id={`campo-${q.id}`} className="card section-gap card--indigo">
                 <div className="card-body">
-                  <label htmlFor={q.id} style={{ display:'block', fontSize:15, fontWeight:700, color:'#0e2c50', marginBottom:4 }}>{i+1}. {q.label}</label>
+                  <label htmlFor={q.id} style={{ display:'block', fontSize:15, fontWeight:700, color:'#0e2c50', marginBottom:4 }}>{i+2}. {q.label}</label>
                   <div style={{ fontSize:13, color:'#64748b', marginBottom:10 }}>{q.ayuda}</div>
                   {q.colPct
                     ? <Filas id={q.id} colPct={q.colPct} form={form} setForm={setForm} />
@@ -324,12 +346,11 @@ export default function FormularioCliente() {
                 </div>
               </div>
             ))}
-            <Financiamiento numero={PREGUNTAS.length + 1} form={form} setForm={setForm} />
             <div style={{ margin:'28px 0 12px', fontSize:14, color:'#334155' }}><strong style={{ color:'#0e2c50' }}>Para terminar:</strong> con esto vemos si podemos ofrecerte otras herramientas.</div>
             {COMERCIALES.map((q, i) => <Comercial key={q.id} q={q} numero={PREGUNTAS.length + i + 2} form={form} setForm={setForm} />)}
-            {errMsg && (
-              <div style={{ marginTop:20, padding:'12px 16px', background:'#FEF2F2', border:'1px solid #FECACA', borderRadius:10, fontSize:13, color:'#DC2626' }}>
-                {errMsg}
+            {error && (
+              <div role="alert" style={{ position:'fixed', left:12, right:12, bottom:12, zIndex:50, maxWidth:750, margin:'0 auto', padding:'12px 16px', background:'#FEF2F2', border:'1px solid #FECACA', borderRadius:10, boxShadow:'0 6px 20px rgba(0,0,0,.15)', fontSize:14, color:'#DC2626' }}>
+                {error.msg}
               </div>
             )}
             <div style={{ marginTop:28, display:'flex', flexWrap:'wrap', alignItems:'center', gap:14 }}>

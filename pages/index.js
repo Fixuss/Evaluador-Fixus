@@ -336,7 +336,7 @@ function PanelPerfil({ form, setForm, perfilesList, onLoad, onNew, onDelete, onS
       const d = await res.json()
       if (d.ok) {
         const origin = typeof window !== 'undefined' ? window.location.origin : ''
-        setTokenData({ token: d.token, url: `${origin}/form/${d.token}`, submitted: false, submitted_at: null, respuesta: null })
+        setTokenData({ token: d.token, vence_en: new Date(Date.now() + 30 * 864e5).toISOString(), url: `${origin}/form/${d.token}`, submitted: false, submitted_at: null, respuesta: null })
         onToast?.('Link generado ✓')
       }
     } catch { onToast?.('Error al generar el link') }
@@ -483,7 +483,9 @@ function PanelPerfil({ form, setForm, perfilesList, onLoad, onNew, onDelete, onS
           {tokenData && !tokenData.submitted && (
             <>
               <div style={{ fontSize:13, color:'#475569', marginTop:6, marginBottom:10, lineHeight:1.5 }}>
-                Compartí este link con el cliente. Cuando lo complete, podés importar los datos automáticamente.
+                {tokenData.vencido
+                  ? <strong style={{ color:'#B45309' }}>Este link venció sin respuesta. Generá uno nuevo.</strong>
+                  : <>Compartí este link con el cliente. Cuando lo complete, podés importar los datos automáticamente.{tokenData.vence_en ? ` Vence el ${new Date(tokenData.vence_en).toLocaleDateString('es-AR')}.` : ''}</>}
               </div>
               <div style={{ display:'flex', gap:8, alignItems:'center', marginBottom:12 }}>
                 <input
