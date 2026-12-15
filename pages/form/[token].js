@@ -1,115 +1,45 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import Head from 'next/head'
-import { PERFIL_SECCIONES, normalizePerfil } from '../../lib/perfil'
+import { normalizePerfil } from '../../lib/perfil'
 
-const TH = { padding:'9px 10px', textAlign:'left', background:'#eef2ff', borderBottom:'2px solid #c9d2ee', fontSize:12, fontWeight:700, color:'#4a69cc', textTransform:'uppercase', letterSpacing:'.04em' }
-const INP = { width:'100%', padding:'9px 11px', fontSize:13, border:'1px solid #c9d2ee', borderRadius:7, background:'#fff', fontFamily:'inherit', outline:'none', color:'#1a2840' }
-const CAMPOS_MONEDA = ['facturacion_aprox', 'sol_monto']
+const INP = { width:'100%', boxSizing:'border-box', padding:'11px 12px', fontSize:16, border:'1px solid #c9d2ee', borderRadius:8, background:'#fff', fontFamily:'inherit', color:'#1a2840' }
 
-function fmtMoneda(val) {
-  const n = parseInt((val || '').replace(/\D/g, ''), 10)
-  if (isNaN(n)) return val
-  return n.toLocaleString('es-AR')
+// Versión corta para el cliente. Lo que no se pregunta acá (identificación,
+// accionistas, facturación, solicitud) llega precargado desde el perfil del
+// analista y se conserva tal cual al enviar.
+const PREGUNTAS = [
+  { id:'historia', label:'¿Cómo empezó la empresa y a qué se dedica hoy?', ayuda:'Año de inicio, quiénes la fundaron, cómo creció y qué hace actualmente.' },
+  { id:'productos', label:'¿Qué vende y cómo lo comercializa?', ayuda:'Productos o servicios, en qué zonas y por qué canales.' },
+  { id:'clientes_tabla', label:'¿Quiénes son sus principales clientes?', ayuda:'Con un porcentaje aproximado alcanza. El CUIT es opcional.', colPct:'% de ventas' },
+  { id:'proveedores_tabla', label:'¿Quiénes son sus principales proveedores?', ayuda:'Con un porcentaje aproximado alcanza. El CUIT es opcional.', colPct:'% de compras' },
+  { id:'infraestructura', label:'¿Con qué cuenta para operar?', ayuda:'Instalaciones, equipos, vehículos, personal y certificaciones.' },
+  { id:'ventajas_competitivas', label:'¿Qué la diferencia de su competencia?', ayuda:'Por qué sus clientes la eligen.' },
+  { id:'oportunidades_crecimiento', label:'¿Qué planes y desafíos tiene para los próximos años?', ayuda:'Inversiones, nuevos mercados y lo que hoy les preocupa.' },
+]
+
+function fmtCuit(v) {
+  const d = (v || '').replace(/\D/g, '')
+  return d.length === 11 ? `${d.slice(0,2)}-${d.slice(2,10)}-${d.slice(10)}` : v
 }
 
-function CampoAccionistas({ label, form, setForm }) {
-  const accs = form.accionistas || []
-  const upd = (i, f, v) => setForm(p => { const a=[...(p.accionistas||[])]; a[i]={...a[i],[f]:v}; return {...p,accionistas:a} })
-  const add = () => setForm(p => ({ ...p, accionistas:[...(p.accionistas||[]),{nombre:'',participacion:'',cuit:'',rol:''}] }))
-  const rem = (i) => setForm(p => ({ ...p, accionistas:(p.accionistas||[]).filter((_,j)=>j!==i) }))
+function Filas({ id, colPct, form, setForm }) {
+  const items = form[id] || []
+  const upd = (i, f, v) => setForm(p => { const a=[...(p[id]||[])]; a[i]={...a[i],[f]:v}; return {...p,[id]:a} })
+  const add = () => setForm(p => ({ ...p, [id]:[...(p[id]||[]),{nombre:'',cuit:'',porcentaje:''}] }))
   return (
-    <div className="field" style={{ gridColumn:'span 2' }}>
-      <label style={{ marginBottom:8, display:'block' }}>{label}</label>
-      <div style={{ overflowX:'auto' }}>
-        <table style={{ width:'100%', borderCollapse:'collapse', fontSize:13 }}>
-          <thead><tr>
-            {['Nombre / Razón Social','% Participación','CUIT','Rol'].map(h=><th key={h} style={TH}>{h}</th>)}
-            <th style={{ ...TH, width:36 }} />
-          </tr></thead>
-          <tbody>
-            {accs.map((a,i)=>(
-              <tr key={i} style={{ borderBottom:'1px solid #e8edf8' }}>
-                <td style={{ padding:'6px 4px' }}><input type="text" value={a.nombre} onChange={e=>upd(i,'nombre',e.target.value)} placeholder="Nombre o razón social" style={INP} /></td>
-                <td style={{ padding:'6px 4px', width:120 }}><input type="text" value={a.participacion} onChange={e=>upd(i,'participacion',e.target.value)} placeholder="ej. 50%" style={INP} /></td>
-                <td style={{ padding:'6px 4px', width:160 }}><input type="text" value={a.cuit} onChange={e=>upd(i,'cuit',e.target.value)} onBlur={e=>{const d=e.target.value.replace(/\D/g,'');if(d.length===11)upd(i,'cuit',`${d.slice(0,2)}-${d.slice(2,10)}-${d.slice(10)}`)}} placeholder="XX-XXXXXXXX-X" style={INP} /></td>
-                <td style={{ padding:'6px 4px' }}><input type="text" value={a.rol} onChange={e=>upd(i,'rol',e.target.value)} placeholder="Presidente, Gerente…" style={INP} /></td>
-                <td style={{ padding:'6px 4px', textAlign:'center' }}>
-                  {accs.length > 1 && <button type="button" onClick={()=>rem(i)} style={{ background:'none',border:'none',cursor:'pointer',color:'#DC2626',fontSize:18,lineHeight:1 }}>×</button>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <button type="button" className="btn btn-ghost" onClick={add} style={{ marginTop:8,fontSize:12 }}>+ Agregar accionista</button>
+    <div>
+      {items.map((it,i)=>(
+        <div key={i} style={{ display:'flex', flexWrap:'wrap', gap:8, marginBottom:12, paddingBottom:12, borderBottom:'1px solid #e8edf8' }}>
+          <input aria-label={`Nombre ${i+1}`} placeholder={`${i+1}. Nombre o razón social`} value={it.nombre} onChange={e=>upd(i,'nombre',e.target.value)} style={{ ...INP, flex:'1 1 100%' }} />
+          <input aria-label={`${colPct} ${i+1}`} placeholder={colPct} inputMode="decimal" value={it.porcentaje} onChange={e=>upd(i,'porcentaje',e.target.value)} style={{ ...INP, flex:'1 1 100px', width:'auto', minWidth:0 }} />
+          <input aria-label={`CUIT ${i+1}`} placeholder="CUIT (opcional)" inputMode="numeric" value={it.cuit} onChange={e=>upd(i,'cuit',e.target.value)} onBlur={e=>upd(i,'cuit',fmtCuit(e.target.value))} style={{ ...INP, flex:'2 1 160px', width:'auto', minWidth:0 }} />
+        </div>
+      ))}
+      <button type="button" className="btn btn-ghost" onClick={add} style={{ fontSize:13 }}>+ Agregar otro</button>
     </div>
   )
 }
-
-function CampoTabla({ label, fieldId, colPct, form, setForm }) {
-  const items = form[fieldId] || []
-  const upd = (i, f, v) => setForm(p => { const a=[...(p[fieldId]||[])]; a[i]={...a[i],[f]:v}; return {...p,[fieldId]:a} })
-  return (
-    <div className="field" style={{ gridColumn:'span 2' }}>
-      <label style={{ marginBottom:8, display:'block' }}>{label}</label>
-      <div style={{ overflowX:'auto' }}>
-        <table style={{ width:'100%', borderCollapse:'collapse', fontSize:13 }}>
-          <thead><tr>
-            <th style={{ ...TH, width:28 }}>#</th>
-            <th style={TH}>Nombre / Razón Social</th>
-            <th style={{ ...TH, width:165 }}>CUIT</th>
-            <th style={{ ...TH, width:145 }}>{colPct}</th>
-          </tr></thead>
-          <tbody>
-            {items.map((item,i)=>(
-              <tr key={i} style={{ borderBottom:'1px solid #e8edf8' }}>
-                <td style={{ padding:'6px 8px', textAlign:'center', color:'#94a3b8', fontWeight:700, fontSize:12 }}>{i+1}</td>
-                <td style={{ padding:'6px 4px' }}><input type="text" value={item.nombre} onChange={e=>upd(i,'nombre',e.target.value)} placeholder="Nombre o razón social" style={INP} /></td>
-                <td style={{ padding:'6px 4px' }}><input type="text" value={item.cuit} onChange={e=>upd(i,'cuit',e.target.value)} onBlur={e=>{const d=e.target.value.replace(/\D/g,'');if(d.length===11)upd(i,'cuit',`${d.slice(0,2)}-${d.slice(2,10)}-${d.slice(10)}`)}} placeholder="XX-XXXXXXXX-X" style={INP} /></td>
-                <td style={{ padding:'6px 4px' }}><input type="text" value={item.porcentaje} onChange={e=>upd(i,'porcentaje',e.target.value)} placeholder="ej. 25%" style={INP} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
-}
-
-function Campo({ def, form, setForm }) {
-  const { id, label, type='text', placeholder='', rows=3, span=1, required=false } = def
-  const val = form[id] ?? ''
-  const onChange = e => setForm(f => ({ ...f, [id]: e.target.value }))
-  const style = span > 1 ? { gridColumn:`span ${span}` } : {}
-  if (type === 'accionistas') return <CampoAccionistas label={label} form={form} setForm={setForm} />
-  if (type === 'clientes_tabla') return <CampoTabla label={label} fieldId="clientes_tabla" colPct="% de facturación" form={form} setForm={setForm} />
-  if (type === 'proveedores_tabla') return <CampoTabla label={label} fieldId="proveedores_tabla" colPct="% de compras" form={form} setForm={setForm} />
-  return (
-    <div className="field" style={style}>
-      <label htmlFor={id}>{label}{required ? ' *' : ''}</label>
-      {type === 'textarea' ? (
-        <textarea id={id} value={val} onChange={onChange} placeholder={placeholder} rows={rows}
-          style={{ width:'100%', padding:'10px 12px', fontSize:13, border:'1px solid #c9d2ee', borderRadius:8, background:'#fff', resize:'vertical', fontFamily:'inherit', lineHeight:1.5, outline:'none' }} />
-      ) : CAMPOS_MONEDA.includes(id) ? (
-        <input
-          id={id} type="text" inputMode="numeric"
-          value={val} placeholder={placeholder}
-          onChange={e => {
-            const raw = e.target.value.replace(/\./g, '')
-            setForm(f => ({ ...f, [id]: raw }))
-          }}
-          onBlur={e => setForm(f => ({ ...f, [id]: fmtMoneda(e.target.value) }))}
-          onFocus={e => setForm(f => ({ ...f, [id]: (f[id] || '').replace(/\./g, '') }))}
-        />
-      ) : (
-        <input id={id} type={type} value={val} onChange={onChange} placeholder={placeholder} />
-      )}
-    </div>
-  )
-}
-
-const SECCIONES_CLIENTE = PERFIL_SECCIONES.filter(s => s.titulo !== 'Observaciones finales')
 
 function EstadoFinal({ icon, title, text, color='#059669' }) {
   return (
@@ -140,11 +70,20 @@ export default function FormularioCliente() {
         if (!d.data) { setStatus('notfound'); return }
         if (d.data.submitted) { setStatus('already_submitted'); setEntry(d.data); return }
         setEntry(d.data)
-        setForm(normalizePerfil(d.data.prefill || {}))
+        let borrador = null
+        try { borrador = JSON.parse(window.localStorage.getItem(`fixus_form_${token}`)) } catch {}
+        setForm(normalizePerfil({ ...(d.data.prefill || {}), ...(borrador || {}) }))
         setStatus('ready')
       })
       .catch(() => setStatus('error'))
   }, [token])
+
+  // Guarda solo las respuestas del cliente, para que pueda seguir más tarde.
+  useEffect(() => {
+    if (!token || !form || status !== 'ready') return
+    const respuestas = Object.fromEntries(PREGUNTAS.map(q => [q.id, form[q.id]]))
+    try { window.localStorage.setItem(`fixus_form_${token}`, JSON.stringify(respuestas)) } catch {}
+  }, [token, form, status])
 
   const handleSubmit = async () => {
     if (!form?.razon?.trim()) { setErrMsg('Por favor completá al menos la Razón Social antes de enviar.'); return }
@@ -157,7 +96,10 @@ export default function FormularioCliente() {
         body: JSON.stringify({ action: 'submit', payload: { token, respuesta: form } }),
       })
       const d = await res.json()
-      if (d.ok) { setStatus('submitted') }
+      if (d.ok) {
+        try { window.localStorage.removeItem(`fixus_form_${token}`) } catch {}
+        setStatus('submitted')
+      }
       else { setErrMsg(d.error || 'Error al enviar. Intentá de nuevo.'); setStatus('ready') }
     } catch {
       setErrMsg('Error de conexión. Verificá tu internet e intentá de nuevo.')
@@ -172,6 +114,7 @@ export default function FormularioCliente() {
       <Head>
         <title>{razon ? `Formulario — ${razon} · Fixus` : 'Formulario Empresarial · Fixus'}</title>
         <meta name="robots" content="noindex" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
       <div style={{ maxWidth:780, margin:'0 auto', padding:'28px 16px 60px' }}>
         <div style={{ background:'linear-gradient(135deg, #0e2c50 0%, #1a3c5e 100%)', borderRadius:14, padding:'24px 28px', marginBottom:24, color:'#fff' }}>
@@ -200,19 +143,17 @@ export default function FormularioCliente() {
 
         {(status === 'ready' || status === 'submitting') && form && (
           <>
-            <div style={{ background:'#fff', border:'1px solid rgba(74,105,204,.18)', borderRadius:12, padding:'16px 20px', marginBottom:24, fontSize:13, color:'#334155', lineHeight:1.6 }}>
-              <strong style={{ color:'#0e2c50' }}>Instrucciones:</strong> Completá los campos de cada sección. Al finalizar hacé clic en <strong>"Enviar formulario"</strong>.
+            <div style={{ background:'#fff', border:'1px solid rgba(74,105,204,.18)', borderRadius:12, padding:'16px 20px', marginBottom:24, fontSize:14, color:'#334155', lineHeight:1.6 }}>
+              <strong style={{ color:'#0e2c50' }}>Son 7 preguntas, unos 10 minutos.</strong> Respondé con tus palabras, nosotros nos ocupamos de la redacción. Podés usar el micrófono del teclado. Lo que escribas se guarda en este dispositivo y, si te falta algún dato, podés enviarlo igual.
             </div>
-            {SECCIONES_CLIENTE.map((sec, si) => (
-              <div key={si} className="card section-gap card--indigo">
-                <div className="card-header">
-                  <div className="section-dot" />
-                  <span className="card-title">{sec.titulo}</span>
-                </div>
+            {PREGUNTAS.map((q, i) => (
+              <div key={q.id} className="card section-gap card--indigo">
                 <div className="card-body">
-                  <div className="form-grid">
-                    {sec.campos.map(c => <Campo key={c.id} def={c} form={form} setForm={setForm} />)}
-                  </div>
+                  <label htmlFor={q.id} style={{ display:'block', fontSize:15, fontWeight:700, color:'#0e2c50', marginBottom:4 }}>{i+1}. {q.label}</label>
+                  <div style={{ fontSize:13, color:'#64748b', marginBottom:10 }}>{q.ayuda}</div>
+                  {q.colPct
+                    ? <Filas id={q.id} colPct={q.colPct} form={form} setForm={setForm} />
+                    : <textarea id={q.id} rows={4} value={form[q.id] || ''} onChange={e => setForm(f => ({ ...f, [q.id]: e.target.value }))} style={{ ...INP, resize:'vertical', lineHeight:1.5 }} />}
                 </div>
               </div>
             ))}
@@ -221,7 +162,7 @@ export default function FormularioCliente() {
                 {errMsg}
               </div>
             )}
-            <div style={{ marginTop:28, display:'flex', alignItems:'center', gap:14 }}>
+            <div style={{ marginTop:28, display:'flex', flexWrap:'wrap', alignItems:'center', gap:14 }}>
               <button className="btn btn-success" onClick={handleSubmit} disabled={status === 'submitting'} style={{ fontSize:15, padding:'13px 32px', fontWeight:700 }}>
                 {status === 'submitting' ? <><span className="spinner" /> Enviando…</> : '✓ Enviar formulario'}
               </button>
