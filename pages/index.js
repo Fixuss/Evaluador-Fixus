@@ -213,9 +213,10 @@ function parseAISecciones(text) {
   const blocks = text.trim().split(/\n\n+/)
   const sections = []
   for (const block of blocks) {
-    const match = block.match(/^\*\*(.+?)\*\*\n?([\s\S]*)$/)
+    // El título puede llegar como **Título** o como ## Título.
+    const match = block.trim().match(/^(?:\*\*(.+?)\*\*|#{1,4}[ \t]*(.+))\n?([\s\S]*)$/)
     if (match) {
-      sections.push({ titulo: match[1].trim(), texto: match[2].trim() })
+      sections.push({ titulo: (match[1] || match[2]).replace(/\*\*/g, '').trim(), texto: match[3].trim() })
     } else if (block.trim() && sections.length > 0) {
       sections[sections.length - 1].texto += '\n\n' + block.trim()
     } else if (block.trim()) {

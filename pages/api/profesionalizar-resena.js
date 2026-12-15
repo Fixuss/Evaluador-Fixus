@@ -17,7 +17,7 @@ export default async function handler(req, res) {
   }
 
   const bloqueResena = secciones
-    .map(s => `## ${s.titulo}\n${s.texto}`)
+    .map(s => `**${s.titulo}**\n${s.texto}`)
     .join('\n\n')
 
   const systemPrompt = `Sos redactor de Fixus, una consultora financiera para PyMEs argentinas.
@@ -35,7 +35,7 @@ Reglas:
 - Tono formal, claro y directo, en español rioplatense. Sin relleno ni redundancias.
 - Respetá los títulos, la numeración y el orden de las secciones recibidas.
 - Respondé SOLO con la reseña reescrita, sin comentarios adicionales.
-- Formato: cada sección con "**Título**\nTexto." separadas por línea en blanco.`
+- Formato: cada sección con "**Título**\nTexto." separadas por línea en blanco. No uses "#".`
 
   res.setHeader('Content-Type', 'text/plain; charset=utf-8')
   res.setHeader('Transfer-Encoding', 'chunked')
