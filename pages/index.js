@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import Head from 'next/head'
 import { PERFIL_EMPTY, PERFIL_SECCIONES, buildResena, normalizeRazon, normalizePerfil } from '../lib/perfil'
+import { PREGUNTAS, COMERCIALES, Financiamiento, Comercial, Filas, volcarSolicitud } from '../components/formulario'
 
 // ── helpers ────────────────────────────────────────────────────────────────
 function fmtCuit(val) {
@@ -130,34 +131,27 @@ function CampoAccionistas({ label, form, setForm, style }) {
   )
 }
 
-function CampoTablaContactos({ label, fieldId, colPct, form, setForm, style }) {
-  const items = form[fieldId] || []
-  const update = (i, field, value) =>
-    setForm(f => { const a = [...(f[fieldId]||[])]; a[i] = {...a[i],[field]:value}; return {...f,[fieldId]:a} })
+const TODOS_LOS_CAMPOS = PERFIL_SECCIONES.flatMap(sec => sec.campos)
+const CAMPO_ACCIONISTAS = TODOS_LOS_CAMPOS.filter(c => c.id === 'accionistas')
+const CAMPOS_ADICIONALES = ['negocio','canales','certificaciones','riesgos_principales','dependencias_clave','destino_fondos','sol_monto','sol_plazo','sol_destino','observaciones']
+  .map(id => TODOS_LOS_CAMPOS.find(c => c.id === id))
+
+function Campos({ campos, form, setForm }) {
   return (
-    <div className="field" style={{ ...style, gridColumn:'span 2' }}>
-      <label style={{ marginBottom:8, display:'block' }}>{label}</label>
-      <div style={{ overflowX:'auto' }}>
-        <table style={{ width:'100%', borderCollapse:'collapse', fontSize:13 }}>
-          <thead><tr>
-            <th style={{ ...TBL_TH, width:28 }}>#</th>
-            <th style={TBL_TH}>Nombre / Razón Social</th>
-            <th style={{ ...TBL_TH, width:165 }}>CUIT</th>
-            <th style={{ ...TBL_TH, width:145 }}>{colPct}</th>
-          </tr></thead>
-          <tbody>
-            {items.map((item, i) => (
-              <tr key={i} style={{ borderBottom:'1px solid #e8edf8' }}>
-                <td style={{ padding:'6px 8px', textAlign:'center', color:'#94a3b8', fontWeight:700, fontSize:12 }}>{i+1}</td>
-                <td style={{ padding:'6px 4px' }}><input type="text" value={item.nombre} onChange={e=>update(i,'nombre',e.target.value)} placeholder="Nombre o razón social" style={TBL_INPUT} /></td>
-                <td style={{ padding:'6px 4px' }}><input type="text" value={item.cuit} onChange={e=>update(i,'cuit',e.target.value)} onBlur={e=>update(i,'cuit',fmtCuit(e.target.value))} placeholder="XX-XXXXXXXX-X" style={TBL_INPUT} /></td>
-                <td style={{ padding:'6px 4px' }}><input type="text" value={item.porcentaje} onChange={e=>update(i,'porcentaje',e.target.value)} placeholder="ej. 25%" style={TBL_INPUT} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <div className="form-grid" style={{ marginBottom:14 }}>
+      {campos.map(c => <CampoPerfil key={c.id} def={c} form={form} setForm={setForm} />)}
     </div>
+  )
+}
+
+function Plegable({ titulo, detalle, children }) {
+  return (
+    <details className="card section-gap card--indigo">
+      <summary style={{ padding:'14px 18px', cursor:'pointer', fontSize:15, fontWeight:700, color:'#0e2c50' }}>
+        {titulo} <span style={{ fontWeight:400, fontSize:13, color:'#64748b' }}>· {detalle}</span>
+      </summary>
+      <div className="card-body">{children}</div>
+    </details>
   )
 }
 
@@ -170,13 +164,6 @@ function CampoPerfil({ def, form, setForm }) {
   if (type === 'accionistas') {
     return <CampoAccionistas label={label} form={form} setForm={setForm} style={style} />
   }
-  if (type === 'clientes_tabla') {
-    return <CampoTablaContactos label={label} fieldId="clientes_tabla" colPct="% de facturación" form={form} setForm={setForm} style={style} />
-  }
-  if (type === 'proveedores_tabla') {
-    return <CampoTablaContactos label={label} fieldId="proveedores_tabla" colPct="% de compras" form={form} setForm={setForm} style={style} />
-  }
-
   return (
     <div className="field" style={style}>
       <label htmlFor={id}>{label}{required ? ' *' : ''}</label>
@@ -303,6 +290,12 @@ function PanelPerfil({ form, setForm, perfilesList, onLoad, onNew, onDelete, onS
   }
 
   const displayResena = aiResena || resena
+
+  // Al marcar el financiamiento se actualizan los campos de la solicitud.
+  const setFinanciamiento = cambio => setForm(f => {
+    const n = cambio(f)
+    return { ...volcarSolicitud(n), destino_fondos: f.destino_fondos }
+  })
 
   // ── Token compartible ─────────────────────────────────────────────────
   const [tokenData, setTokenData] = useState(null)
@@ -448,20 +441,6 @@ function PanelPerfil({ form, setForm, perfilesList, onLoad, onNew, onDelete, onS
         )}
       </div>
 
-      {/* Formulario por secciones */}
-      {PERFIL_SECCIONES.map((sec, i) => (
-        <div key={i} className="card section-gap card--indigo">
-          <div className="card-header"><div className="section-dot" /><span className="card-title">{sec.titulo}</span></div>
-          <div className="card-body">
-            <div className="form-grid">
-              {sec.campos.map(c => (
-                <CampoPerfil key={c.id} def={c} form={form} setForm={setForm} />
-              ))}
-            </div>
-          </div>
-        </div>
-      ))}
-
       {/* Formulario para el cliente — link compartible */}
       <div className="card section-gap" style={{ background:'linear-gradient(135deg,#f8faff 0%,#eef2ff 100%)', border:'1px solid rgba(74,105,204,.18)' }}>
         <div style={{ padding:'16px 20px' }}>
@@ -544,6 +523,38 @@ function PanelPerfil({ form, setForm, perfilesList, onLoad, onNew, onDelete, onS
           </div>
         )
       })()}
+
+      {/* Datos que trae AFIP, plegados */}
+      <Plegable titulo="Datos de la empresa" detalle="Identificación, ubicación, dimensión y accionistas">
+        {PERFIL_SECCIONES.filter(sec => ['Identificación','Ubicación','Dimensión'].includes(sec.titulo)).map(sec => (
+          <Campos key={sec.titulo} campos={sec.campos} form={form} setForm={setForm} />
+        ))}
+        <Campos campos={CAMPO_ACCIONISTAS} form={form} setForm={setForm} />
+      </Plegable>
+
+      {/* Las mismas preguntas y el mismo orden que ve el cliente */}
+      {form.sol_monto && !form.fin && (
+        <div style={{ marginTop:14, padding:'10px 14px', background:'#eef2ff', borderRadius:10, fontSize:13, color:'#0e2c50' }}>
+          Pedido ya cargado en este perfil: {[form.sol_monto, form.sol_plazo, form.sol_destino].filter(Boolean).join(' · ')}. Si marcás opciones abajo, se reemplaza.
+        </div>
+      )}
+      <Financiamiento numero={1} form={form} setForm={setFinanciamiento} />
+      {PREGUNTAS.map((q, i) => (
+        <div key={q.id} className="card section-gap card--indigo">
+          <div className="card-body">
+            <label htmlFor={q.id} style={{ display:'block', fontSize:15, fontWeight:700, color:'#0e2c50', marginBottom:4 }}>{i+2}. {q.label}</label>
+            <div style={{ fontSize:13, color:'#64748b', marginBottom:10 }}>{q.ayuda}</div>
+            {q.colPct
+              ? <Filas id={q.id} colPct={q.colPct} form={form} setForm={setForm} />
+              : <textarea id={q.id} rows={4} value={form[q.id] || ''} onChange={e => setForm(f => ({ ...f, [q.id]: e.target.value }))} style={{ width:'100%', boxSizing:'border-box', padding:'11px 12px', fontSize:15, border:'1px solid #c9d2ee', borderRadius:8, fontFamily:'inherit', resize:'vertical', lineHeight:1.5 }} />}
+          </div>
+        </div>
+      ))}
+      {COMERCIALES.map((q, i) => <Comercial key={q.id} q={q} numero={PREGUNTAS.length + i + 2} form={form} setForm={setForm} />)}
+
+      <Plegable titulo="Datos adicionales (opcional)" detalle="Riesgos, certificaciones, observaciones y otros campos del analista">
+        <Campos campos={CAMPOS_ADICIONALES} form={form} setForm={setForm} />
+      </Plegable>
 
       {/* Acciones principales */}
       <div style={{ marginTop:20, display:'flex', gap:10, flexWrap:'wrap' }}>
